@@ -1,0 +1,530 @@
+// FilNurse — Prisma Schema
+// Domänenmodell und State Machines exakt gemäß 03-meta-spec-backend.md
+// (Abschnitt 2 "Domänenmodell" und Abschnitt 3 "Statusmodell").
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+// Rollen-Benennung an die drei UX-Portale angelehnt (UX-Spec Abschnitt 2).
+// HOSPITAL_ADMIN statt HOSPITAL, weil HospitalProfile aktuell 1:1 zu User ist
+// (siehe CLAUDE.md "Mehrere Mitarbeiter pro Klinik") — der Name hält die Tür
+// für spätere zusätzliche, nicht-admin Klinik-Rollen offen, ohne den Wert zu
+// überladen.
+enum UserRole {
+  NURSE
+  HOSPITAL_ADMIN
+  OPERATOR
+  AGENCY_ADMIN
+}
+
+// SaaS-Pivot (01-meta-spec-roadmap-zielsetzung.md) — Lebenszyklus einer
+// Agentur als Mandant. "trial" ist der Status direkt nach Operator-Anlage
+// (07-meta-spec-saas-multitenancy.md Abschnitt 1.2), "suspended" sperrt den
+// Zugriff analog zu UserStatus.suspended, ohne Daten zu löschen.
+enum AgencyStatus {
+  trial
+  active
+  suspended
+}
+
+// Case-Status (Pflegekraft-Ebene) — Backend-Spec Abschnitt 3
+enum CaseStatus {
+  draft
+  submitted
+  in_review
+  changes_requested
+  approved
+  visible_to_hospitals
+  matched
+  placed
+  withdrawn
+  rejected
+}
+
+// Match-Status (Case x Hospital-Ebene) — Backend-Spec Abschnitt 3
+enum MatchStatus {
+  interested
+  interview_requested
+  interview_scheduled
+  interview_done
+  offer_made
+  accepted
+  declined
+  closed_other_match
+}
+
+// Document-Status — Backend-Spec Abschnitt 3
+enum DocumentStatus {
+  pending_review
+  accepted
+  rejected
+  resubmitted
+}
+
+// Pflichtdokument-Typen, abgeleitet aus 05-meta-spec-recruitment-process.md
+// Abschnitt 5.1 (Bewerbungsunterlagen philippinischer Pflegekräfte).
+// `professional_license` bleibt als Legacy-Wert für bereits bestehende
+// Datensätze erhalten, neue Uploads verwenden `prc_license`.
+enum DocumentType {
+  passport
+  prc_license
+  degree_certificate
+  transcript_of_records
+  nbi_clearance
+  nursing_board_certificate
+  medical_fitness_certificate
+  language_certificate
+  birth_certificate
+  resume
+  professional_license
+  other
+}
+
+// Sprachniveau gemäß GER/CEFR — 05-meta-spec-recruitment-process.md Abschnitt 5.1.
+enum LanguageLevel {
+  A1
+  A2
+  B1
+  B2
+  C1
+  C2
+}
+
+enum LanguageCertificateType {
+  GOETHE
+  TELC
+  OESD
+  OTHER
+}
+
+// Anerkennungsstatus der ausländischen Pflegequalifikation in Deutschland —
+// 05-meta-spec-recruitment-process.md Abschnitt 2.1.
+enum RecognitionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  PARTIAL
+  FULL
+}
+
+// Nur relevant, wenn RecognitionStatus = PARTIAL (05-meta-spec-recruitment-
+// process.md Abschnitt 2.1) — UNKNOWN ist der Default, solange die
+// Anerkennungsbehörde noch keinen Bescheid erteilt hat.
+enum AdaptationMeasureRequired {
+  UNKNOWN
+  NONE
+  ADAPTATION_COURSE
+  EXAM
+}
+
+// Die 16 deutschen Bundesländer — bestimmt die zuständige
+// Anerkennungsbehörde (05-meta-spec-recruitment-process.md Abschnitt 1.3).
+enum GermanFederalState {
+  BADEN_WUERTTEMBERG
+  BAYERN
+  BERLIN
+  BRANDENBURG
+  BREMEN
+  HAMBURG
+  HESSEN
+  MECKLENBURG_VORPOMMERN
+  NIEDERSACHSEN
+  NORDRHEIN_WESTFALEN
+  RHEINLAND_PFALZ
+  SAARLAND
+  SACHSEN
+  SACHSEN_ANHALT
+  SCHLESWIG_HOLSTEIN
+  THUERINGEN
+}
+
+enum NotificationType {
+  case_status_changed
+  match_status_changed
+  document_status_changed
+  review_note_added
+}
+
+// Account-Lebenszyklus-Status — 06-meta-spec-datenschutz-business.md
+// Abschnitt 2.3: "suspended" sperrt den Login, lässt Daten aber unangetastet
+// (z. B. während einer laufenden Prüfung); "deleted" ist der Soft-Delete-
+// Marker (siehe User.deletedAt), kein sofortiges Hard-Delete.
+enum UserStatus {
+  active
+  suspended
+  deleted
+}
+
+// Status einer Stellenanforderung (Klinik-Ebene) — nicht Teil des
+// ursprünglichen Statusmodells aus Backend-Spec Abschnitt 3 (das nur
+// Case/Match/Document kennt), sondern eine pragmatische Ergänzung für das
+// Klinik-Portal: "offene Stellen" (UX-Spec Abschnitt 2.2) brauchen einen
+// eigenen, einfachen Lebenszyklus, bevor Matching daran andocken kann.
+enum RequirementStatus {
+  open
+  closed
+}
+
+// ---------------------------------------------------------------------------
+// Models
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String     @id @default(uuid())
+  email         String     @unique
+  passwordHash  String
+  role          UserRole
+  emailVerified Boolean    @default(false)
+  status        UserStatus @default(active)
+  deletedAt     DateTime?
+  lastActiveAt  DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  // SaaS-Pivot: nullable für Rückwärtskompatibilität bestehender Test-User
+  // ohne Agentur-Zuordnung (03-meta-spec-backend.md Abschnitt 9.2). Nur
+  // für AGENCY_ADMIN-User gesetzt.
+  agencyId String?
+  agency   Agency? @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+
+  nurseProfile            NurseProfile?
+  hospitalProfile         HospitalProfile?
+  notifications           Notification[]
+  statusEvents            StatusEvent[]            @relation("StatusEventActor")
+  refreshTokens           RefreshToken[]
+  passwordResetTokens     PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  accountAuditLogs        AccountAuditLog[]        @relation("AccountAuditLogSubject")
+  accountAuditLogsActedBy AccountAuditLog[]        @relation("AccountAuditLogActor")
+
+  @@index([agencyId])
+  @@map("users")
+}
+
+// SaaS-Pivot: primäre Mandanten-Entität (01-meta-spec-roadmap-
+// zielsetzung.md, 07-meta-spec-saas-multitenancy.md). Wird ausschließlich
+// vom Operator angelegt (07-meta-spec-saas-multitenancy.md Abschnitt 1.3).
+model Agency {
+  id        String       @id @default(uuid())
+  name      String
+  country   String
+  status    AgencyStatus @default(trial)
+  plan      String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  users                User[]
+  nurseProfiles        NurseProfile[]
+  hospitalProfiles     HospitalProfile[]
+  cases                Case[]
+  hospitalRequirements HospitalRequirement[]
+  documents            Document[]
+
+  @@map("agencies")
+}
+
+// Protokolliert Account-/Profil-Änderungen (06-meta-spec-datenschutz-
+// business.md Abschnitt 2.4) — bewusst getrennt von StatusEvent, das nur
+// Case-/Match-Statuswechsel protokolliert (CLAUDE.md: "AuditLog ist
+// Nebenprotokoll, kein Event-Sourcing"), nicht Account-Stammdaten.
+model AccountAuditLog {
+  id String @id @default(uuid())
+
+  userId String
+  user   User   @relation("AccountAuditLogSubject", fields: [userId], references: [id], onDelete: Cascade)
+
+  actorId String?
+  actor   User?   @relation("AccountAuditLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  action   String
+  field    String?
+  oldValue String?
+  newValue String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("account_audit_logs")
+}
+
+// Refresh-Token werden gehasht gespeichert (nie der Klartext) und sind
+// rotierend: bei jedem /auth/refresh wird das alte Token revoked und ein
+// neues ausgestellt (Reuse-Detection — siehe AuthService).
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// Stub-Flow (Backend-Spec/CLAUDE.md: kein echter Mailversand in v1) — Token
+// wird gehasht gespeichert, der Klartext nur einmalig beim Erzeugen nach
+// "außen" gegeben (hier: Response/Log statt E-Mail).
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// Double-Opt-In-Bestätigungstoken (05-meta-spec-recruitment-process.md
+// Abschnitt 4.3: "ein erster, niedrigschwelliger Bestandteil der
+// Identitätsprüfungs-Kette"). Gleiches Hash-Pattern wie PasswordResetToken,
+// aber per Nodemailer/Ethereal tatsächlich verschickt statt nur geloggt.
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("email_verification_tokens")
+}
+
+// 1:1 zu User (Rolle nurse) — Backend-Spec Abschnitt 2, Feldset erweitert
+// gemäß 05-meta-spec-recruitment-process.md Abschnitt 5.1. Felder bleiben
+// auf DB-Ebene nullable (wie das bestehende Draft-Pattern des Onboarding-
+// Wizards), die Pflichtfeld-Regeln aus der Meta-Spec werden auf
+// Service-/Wizard-Ebene durchgesetzt (Profil-Vollständigkeits-Anzeige).
+model NurseProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  firstName   String
+  lastName    String
+  dateOfBirth DateTime?
+  nationality String?
+  phoneNumber String?
+
+  passportNumber       String?
+  passportExpiryDate   DateTime?
+  prcLicenseNumber     String?
+  prcLicenseExpiryDate DateTime?
+
+  qualification   String?
+  specialization  String?
+  yearsExperience Int?
+
+  languageLevel           LanguageLevel?
+  languageCertificateType LanguageCertificateType?
+
+  recognitionStatus         RecognitionStatus         @default(NOT_STARTED)
+  adaptationMeasureRequired AdaptationMeasureRequired @default(UNKNOWN)
+
+  preferredRegion String?
+  availableFrom   DateTime?
+
+  // SaaS-Pivot: nullable für Rückwärtskompatibilität (03-meta-spec-
+  // backend.md Abschnitt 9.2) — vom Service-Layer gesetzt, nicht vom Client.
+  agencyId String?
+  agency   Agency? @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  documents Document[]
+  case      Case?
+
+  @@index([agencyId])
+  @@map("nurse_profiles")
+}
+
+// 1:1 zu User (Rolle hospital) — Mehrere Mitarbeiter pro Klinik ist eine
+// offene Frage (Backend-Spec Abschnitt 8) und bewusst nicht in v1 abgebildet.
+// Feldset erweitert gemäß 05-meta-spec-recruitment-process.md Abschnitt 5.2;
+// die dort als Pflichtfeld markierten Felder werden in HospitalService vor
+// dem ersten Requirement-Post erzwungen (nicht auf DB-Ebene, da das
+// Onboarding wie beim Nurse-Profil ein Draft-Save erlaubt).
+model HospitalProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name                    String
+  address                 String?
+  city                    String?
+  federalState            GermanFederalState?
+  contactName             String?
+  contactPersonRole       String?
+  contactPhone            String?
+  bedCount                Int?
+  departmentTypes         String[]            @default([])
+  offersLanguageSupport   Boolean?
+  offersAdaptationProgram Boolean?
+  coversRelocationCosts   Boolean?
+
+  // SaaS-Pivot: nullable, Befüllung im MVP nicht zwingend (03-meta-spec-
+  // backend.md Abschnitt 9.4, offene Frage zu HOSPITAL_ADMIN-Zuordnung).
+  agencyId String?
+  agency   Agency? @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  matches      Match[]
+  requirements HospitalRequirement[]
+
+  @@index([agencyId])
+  @@map("hospital_profiles")
+}
+
+// Stellenanforderung einer Klinik ("offene Stelle", UX-Spec Abschnitt 2.2).
+// Matching gegen Cases ist noch nicht implementiert — siehe
+// HospitalRequirementResponse.matchedCandidates (vorerst leeres Array).
+model HospitalRequirement {
+  id                String          @id @default(uuid())
+  hospitalProfileId String
+  hospitalProfile   HospitalProfile @relation(fields: [hospitalProfileId], references: [id], onDelete: Cascade)
+
+  specialty             String
+  startDate             DateTime
+  durationMonths        Int?
+  desiredQualifications String?
+  status                RequirementStatus @default(open)
+
+  // SaaS-Pivot: nullable, vom Service-Layer aus der Agency des erstellenden
+  // HospitalProfile übernommen, sofern gesetzt.
+  agencyId String?
+  agency   Agency? @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([hospitalProfileId])
+  @@index([status])
+  @@index([agencyId])
+  @@map("hospital_requirements")
+}
+
+model Document {
+  id             String       @id @default(uuid())
+  nurseProfileId String
+  nurseProfile   NurseProfile @relation(fields: [nurseProfileId], references: [id], onDelete: Cascade)
+
+  type            DocumentType
+  status          DocumentStatus @default(pending_review)
+  fileUrl         String
+  expiresAt       DateTime?
+  rejectionReason String?
+
+  // SaaS-Pivot: nullable, vom Service-Layer aus der Agency des zugehörigen
+  // NurseProfile übernommen, sofern gesetzt.
+  agencyId String?
+  agency   Agency? @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([agencyId])
+  @@map("documents")
+}
+
+// Die zentrale Vermittlungs-Akte — Backend-Spec Abschnitt 2.
+model Case {
+  id             String       @id @default(uuid())
+  nurseProfileId String       @unique
+  nurseProfile   NurseProfile @relation(fields: [nurseProfileId], references: [id], onDelete: Cascade)
+
+  status CaseStatus @default(draft)
+
+  // SaaS-Pivot: nullable, vom Service-Layer aus der Agency des zugehörigen
+  // NurseProfile übernommen, sofern gesetzt.
+  agencyId String?
+  agency   Agency? @relation(fields: [agencyId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  matches      Match[]
+  statusEvents StatusEvent[]
+
+  @@index([status])
+  @@index([agencyId])
+  @@map("cases")
+}
+
+model Match {
+  id                String          @id @default(uuid())
+  caseId            String
+  case              Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  hospitalProfileId String
+  hospitalProfile   HospitalProfile @relation(fields: [hospitalProfileId], references: [id], onDelete: Cascade)
+
+  status MatchStatus @default(interested)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  statusEvents StatusEvent[]
+
+  @@unique([caseId, hospitalProfileId])
+  @@index([status])
+  @@map("matches")
+}
+
+// Jeder Statuswechsel (Case oder Match) wird hier protokolliert.
+// Entscheidung (offene Frage Backend-Spec Abschnitt 8): AuditLog ist ein
+// reines Nebenprotokoll zu einem direkten Status-Feld auf Case/Match,
+// nicht die Quelle der Wahrheit (kein Event-Sourcing in v1) — pragmatische
+// Standardentscheidung, siehe CLAUDE.md.
+model StatusEvent {
+  id String @id @default(uuid())
+
+  caseId  String?
+  case    Case?   @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  matchId String?
+  match   Match?  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  fromStatus String?
+  toStatus   String
+
+  actorId String?
+  actor   User?   @relation("StatusEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  note    String?
+
+  createdAt DateTime @default(now())
+
+  @@index([caseId])
+  @@index([matchId])
+  @@map("status_events")
+}
+
+model Notification {
+  id      String           @id @default(uuid())
+  userId  String
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type    NotificationType
+  payload Json
+  readAt  DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}

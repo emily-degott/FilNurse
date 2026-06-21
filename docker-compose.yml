@@ -1,0 +1,56 @@
+name: filnurse
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: filnurse
+      POSTGRES_PASSWORD: filnurse
+      POSTGRES_DB: filnurse
+    ports:
+      - "5432:5432"
+    volumes:
+      - filnurse-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U filnurse -d filnurse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npx prisma migrate deploy && npm run start:dev"
+    environment:
+      DATABASE_URL: postgresql://filnurse:filnurse@db:5432/filnurse?schema=public
+      JWT_SECRET: dev-only-secret-change-me
+      JWT_EXPIRES_IN: 1h
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./apps/api:/app
+      - api-node-modules:/app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_URL: http://localhost:3000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./apps/web:/app
+      - web-node-modules:/app/node_modules
+    depends_on:
+      - api
+
+volumes:
+  filnurse-db-data:
+  api-node-modules:
+  web-node-modules:
