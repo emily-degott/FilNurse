@@ -8,6 +8,12 @@ export function Footer() {
       <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-2 px-4 py-4 text-xs text-muted-foreground sm:flex-row">
         <span>© {year} FilNurse</span>
         <div className="flex items-center gap-4">
+          <Link to="/service" className="hover:text-foreground">
+            Leistungen
+          </Link>
+          <Link to="/pricing" className="hover:text-foreground">
+            Preise
+          </Link>
           <Link to="/impressum" className="hover:text-foreground">
             Impressum
           </Link>

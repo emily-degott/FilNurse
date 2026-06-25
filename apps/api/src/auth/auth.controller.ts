@@ -33,13 +33,29 @@ import type { RequestUser } from './jwt.strategy';
 const REFRESH_COOKIE_NAME = 'refreshToken';
 const REFRESH_COOKIE_PATH = '/auth';
 
+// Das e2e-Suite registriert pro Lauf mehr als 3 Accounts von derselben IP;
+// das reale 3/Stunde-Limit (Account-Hygiene-Spec Abschnitt 2.1) gilt nur
+// außerhalb von Tests, damit `npm run test:e2e` wiederholbar bleibt.
+const UNAUTHENTICATED_WRITE_THROTTLE =
+  process.env.NODE_ENV === 'test'
+    ? { default: { limit: 1000, ttl: 3_600_000 } }
+    : { default: { limit: 3, ttl: 3_600_000 } };
+
+// Brute-Force-Schutz für Login: großzügiger als die Account-Hygiene-Limits
+// oben (ein Nutzer darf sein Passwort mehrfach vertippen), aber deutlich
+// strenger als das globale 60/Min-Default.
+const LOGIN_THROTTLE =
+  process.env.NODE_ENV === 'test'
+    ? { default: { limit: 1000, ttl: 60_000 } }
+    : { default: { limit: 10, ttl: 60_000 } };
+
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   // Account-Hygiene (06-meta-spec-datenschutz-business.md Abschnitt 2.1):
   // max. 3 Registrierungen pro IP pro Stunde.
-  @Throttle({ default: { limit: 3, ttl: 3_600_000 } })
+  @Throttle(UNAUTHENTICATED_WRITE_THROTTLE)
   @Post('register')
   async register(@Body() dto: RegisterDto): Promise<RegisterResponse> {
     return this.authService.register(dto);
@@ -54,6 +70,7 @@ export class AuthController {
     await this.authService.verifyEmail(token);
   }
 
+  @Throttle(LOGIN_THROTTLE)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
@@ -107,7 +124,7 @@ export class AuthController {
   // Löschung vor Login: ermöglicht das Entfernen eines nie verifizierten
   // Kontos, ohne dass ein Login möglich wäre. Throttled wie register, da
   // unauthentifiziert.
-  @Throttle({ default: { limit: 3, ttl: 3_600_000 } })
+  @Throttle(UNAUTHENTICATED_WRITE_THROTTLE)
   @Delete('account/unverified')
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteUnverifiedAccount(

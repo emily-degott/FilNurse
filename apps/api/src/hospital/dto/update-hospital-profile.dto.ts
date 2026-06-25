@@ -8,11 +8,18 @@ import {
   IsString,
   Min,
 } from 'class-validator';
-import { GermanFederalState } from '../../../generated/prisma/client';
+import {
+  ClinicType,
+  GermanFederalState,
+} from '../../../generated/prisma/client';
 
 export class UpdateHospitalProfileDto {
   @IsString()
   name!: string;
+
+  @IsOptional()
+  @IsEnum(ClinicType)
+  clinicType?: ClinicType;
 
   @IsOptional()
   @IsString()

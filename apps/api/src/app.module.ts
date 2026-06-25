@@ -6,11 +6,11 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
-import { NurseModule } from './nurse/nurse.module';
 import { HospitalModule } from './hospital/hospital.module';
 import { OperatorModule } from './operator/operator.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AgencyModule } from './agency/agency.module';
+import { UploadModule } from './upload/upload.module';
 
 @Module({
   imports: [
@@ -23,11 +23,11 @@ import { AgencyModule } from './agency/agency.module';
     }),
     PrismaModule,
     AuthModule,
-    NurseModule,
     HospitalModule,
     OperatorModule,
     NotificationsModule,
     AgencyModule,
+    UploadModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],

@@ -1,38 +1,22 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useAuthStore, type UserRole } from '@/auth/auth.store';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuthStore } from '@/auth/auth.store';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/ui/alert';
-
-const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
-  { value: 'NURSE', label: 'Pflegekraft' },
-  { value: 'HOSPITAL_ADMIN', label: 'Krankenhaus' },
-  { value: 'OPERATOR', label: 'Operator' },
-];
-
-// Landing-Page-CTAs verlinken mit ?role=nurse|hospital, um die Auswahl
-// vorzubelegen — "hospital" statt "HOSPITAL_ADMIN" in der URL, weil das die
-// nutzerseitige Begrifflichkeit ist (UX-Spec: "Klinik"), nicht der interne
-// Rollen-Enum-Wert.
-function roleFromQueryParam(value: string | null): UserRole {
-  if (value === 'hospital') return 'HOSPITAL_ADMIN';
-  return 'NURSE';
-}
 
 interface RegisterFormValues {
   email: string;
   password: string;
-  role: UserRole;
 }
 
+// Nur Kliniken registrieren sich hier selbst (RA-8042-Leitplanke, siehe
+// CLAUDE.md) — Agentur-Accounts legt ausschließlich der Operator an.
 export function RegisterPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const register = useAuthStore((state) => state.register);
   const error = useAuthStore((state) => state.error);
   const [submitting, setSubmitting] = useState(false);
@@ -40,18 +24,13 @@ export function RegisterPage() {
     defaultValues: {
       email: '',
       password: '',
-      role: roleFromQueryParam(searchParams.get('role')),
     },
   });
 
   async function onSubmit(values: RegisterFormValues) {
     setSubmitting(true);
     try {
-      const { email, verificationToken } = await register(
-        values.email,
-        values.password,
-        values.role,
-      );
+      const { email, verificationToken } = await register(values.email, values.password);
       navigate('/check-email', { replace: true, state: { email, verificationToken } });
     } catch {
       // error is surfaced via the store's `error` field
@@ -65,7 +44,7 @@ export function RegisterPage() {
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>Registrieren</CardTitle>
-          <CardDescription>Erstelle dein FilNurse-Konto.</CardDescription>
+          <CardDescription>Erstelle dein Klinik-Konto bei FilNurse.</CardDescription>
         </CardHeader>
         <CardContent>
           <Form {...form}>
@@ -95,29 +74,6 @@ export function RegisterPage() {
                       <Input type="password" autoComplete="new-password" {...field} />
                     </FormControl>
                     <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="role"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Rolle</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {ROLE_OPTIONS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
                   </FormItem>
                 )}
               />

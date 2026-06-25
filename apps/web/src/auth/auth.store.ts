@@ -3,7 +3,7 @@ import axios from 'axios';
 import { jwtDecode } from 'jwt-decode';
 import { apiClient } from '../api/client';
 
-export type UserRole = 'NURSE' | 'HOSPITAL_ADMIN' | 'OPERATOR' | 'AGENCY_ADMIN';
+export type UserRole = 'HOSPITAL_ADMIN' | 'OPERATOR' | 'AGENCY_ADMIN';
 
 export interface AuthUser {
   id: string;
@@ -56,15 +56,14 @@ interface AuthState {
   status: 'idle' | 'loading' | 'ready';
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
-  register: (
-    email: string,
-    password: string,
-    role: UserRole,
-  ) => Promise<RegisterResponse>;
+  register: (email: string, password: string) => Promise<RegisterResponse>;
   logout: () => Promise<void>;
   refresh: () => Promise<string | null>;
   bootstrap: () => Promise<void>;
   clear: () => void;
+  // Setzt Token/User direkt, ohne API-Call — genutzt von viewAsStore beim
+  // Aktivieren/Beenden der Admin-Vorschau (Token-Impersonation-Pattern).
+  setSession: (accessToken: string, user: { id: string; email: string; role: UserRole }) => void;
 }
 
 function readErrorMessage(err: unknown, fallback: string): string {
@@ -92,13 +91,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  async register(email, password, role) {
+  async register(email, password) {
     set({ error: null });
     try {
       const { data } = await apiClient.post<RegisterResponse>('/auth/register', {
         email,
         password,
-        role,
       });
       return data;
     } catch (err) {
@@ -134,5 +132,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   clear() {
     set({ accessToken: null, user: null });
+  },
+
+  setSession(accessToken, user) {
+    set({ accessToken, user: deriveUser(accessToken, user) });
   },
 }));

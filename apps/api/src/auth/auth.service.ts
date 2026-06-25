@@ -45,7 +45,7 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     const user = await this.prisma.user.create({
-      data: { email: dto.email, passwordHash, role: dto.role },
+      data: { email: dto.email, passwordHash, role: 'HOSPITAL_ADMIN' },
     });
 
     const rawToken = await this.sendVerificationEmail(user.id, user.email);
@@ -163,7 +163,9 @@ export class AuthService {
       },
     });
 
-    const webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:5173';
+    const webOrigin =
+      process.env.FRONTEND_URL?.split(',')[0]?.trim().replace(/\/+$/, '') ??
+      'http://localhost:5173';
     const verificationUrl = `${webOrigin}/verify-email?token=${rawToken}`;
     await this.mailerService.sendVerificationEmail(email, verificationUrl);
     return rawToken;
@@ -223,8 +225,8 @@ export class AuthService {
     });
   }
 
-  // Stub-Flow (siehe CLAUDE.md): kein echter Mailversand. Antwortet absichtlich
-  // immer gleich, unabhängig davon ob die E-Mail existiert (keine Enumeration).
+  // Antwortet absichtlich immer gleich, unabhängig davon ob die E-Mail
+  // existiert (keine Enumeration).
   async forgotPassword(dto: ForgotPasswordDto): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
@@ -243,11 +245,11 @@ export class AuthService {
       },
     });
 
-    // TODO(email): durch echten Mailversand ersetzen, sobald ein Mail-
-    // Provider angebunden ist. Bis dahin: Token wird geloggt, damit der
-    // Reset-Flow lokal/E2E end-to-end testbar ist.
-
-    console.log(`[password-reset] token for ${dto.email}: ${rawToken}`);
+    const webOrigin =
+      process.env.FRONTEND_URL?.split(',')[0]?.trim().replace(/\/+$/, '') ??
+      'http://localhost:5173';
+    const resetUrl = `${webOrigin}/reset-password?token=${rawToken}`;
+    await this.mailerService.sendPasswordResetMail(dto.email, resetUrl);
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<void> {

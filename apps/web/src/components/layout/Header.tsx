@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { useAuthStore, type UserRole } from '@/auth/auth.store';
+import { useViewAsStore } from '@/auth/viewAs.store';
+import { useLocale, type Locale } from '@/lib/i18n';
+import type { de } from '@/locales/de';
 import { Button } from '@/components/ui/button';
 import {
   NavigationMenu,
@@ -14,40 +17,98 @@ import { cn } from '@/lib/utils';
 
 interface NavItem {
   to: string;
-  label: string;
+  labelKey: 'dashboard' | 'agencyDirectory' | 'inquiries' | 'cooperations' | 'matches' | 'profile' | 'settings' | 'candidates' | 'cases' | 'checklist' | 'invoices' | 'forAgencies' | 'forHospitals' | 'service' | 'pricing';
+  raw?: string;
 }
 
 const NAV_ITEMS_BY_ROLE: Record<UserRole, NavItem[]> = {
-  NURSE: [
-    { to: '/nurse/dashboard', label: 'Dashboard' },
-    { to: '/nurse/onboarding', label: 'Profil' },
-    { to: '/nurse/documents', label: 'Dokumente' },
-    { to: '/nurse/settings', label: 'Einstellungen' },
-  ],
   HOSPITAL_ADMIN: [
-    { to: '/hospital/dashboard', label: 'Dashboard' },
-    { to: '/hospital/dashboard#profil', label: 'Profil' },
-    { to: '/hospital/dashboard#anforderungen', label: 'Anforderungen' },
-    { to: '/hospital/settings', label: 'Einstellungen' },
+    { to: '/hospital/dashboard', labelKey: 'dashboard' },
+    { to: '/hospital/agencies', labelKey: 'agencyDirectory' },
+    { to: '/hospital/inquiries', labelKey: 'inquiries' },
+    { to: '/hospital/cooperations', labelKey: 'cooperations' },
+    { to: '/hospital/matches', labelKey: 'matches' },
+    { to: '/hospital/checklist', labelKey: 'checklist' },
+    { to: '/hospital/profile', labelKey: 'profile' },
+    { to: '/hospital/settings', labelKey: 'settings' },
   ],
   OPERATOR: [
-    { to: '/operator/dashboard', label: 'Dashboard' },
-    { to: '/operator/users', label: 'Nutzer' },
-    { to: '/operator/requirements', label: 'Anforderungen' },
+    { to: '/operator/dashboard', labelKey: 'dashboard', raw: 'Dashboard' },
+    { to: '/operator/dashboard#agenturen', labelKey: 'dashboard', raw: 'Agenturen' },
+    { to: '/operator/dashboard#kliniken', labelKey: 'dashboard', raw: 'Kliniken' },
+    { to: '/operator/dashboard#nutzer', labelKey: 'dashboard', raw: 'Nutzer' },
+    { to: '/operator/dashboard#pruefung', labelKey: 'dashboard', raw: 'Prüfung' },
+    { to: '/operator/dashboard#cases', labelKey: 'dashboard', raw: 'Cases' },
+    { to: '/operator/dashboard#rechnungen', labelKey: 'dashboard', raw: 'Rechnungen' },
+    { to: '/operator/dashboard#matches', labelKey: 'dashboard', raw: 'Matches' },
   ],
   AGENCY_ADMIN: [
-    { to: '/agency/dashboard', label: 'Dashboard' },
-    { to: '/agency/dashboard#pflegekraefte', label: 'Pflegekräfte' },
-    { to: '/agency/dashboard#kliniken', label: 'Kliniken' },
-    { to: '/agency/dashboard#cases', label: 'Cases' },
-    { to: '/agency/settings', label: 'Einstellungen' },
+    { to: '/agency/dashboard', labelKey: 'dashboard' },
+    { to: '/agency/candidates', labelKey: 'candidates' },
+    { to: '/agency/cases', labelKey: 'cases' },
+    { to: '/agency/inquiries', labelKey: 'inquiries' },
+    { to: '/agency/checklist', labelKey: 'checklist' },
+    { to: '/agency/invoices', labelKey: 'invoices' },
+    { to: '/agency/profile', labelKey: 'profile' },
+    { to: '/agency/settings', labelKey: 'settings' },
   ],
 };
 
 const PUBLIC_NAV_ITEMS: NavItem[] = [
-  { to: '/#fuer-pflegekraefte', label: 'Für Pflegekräfte' },
-  { to: '/#fuer-kliniken', label: 'Für Kliniken' },
+  { to: '/#fuer-agenturen', labelKey: 'forAgencies' },
+  { to: '/#fuer-kliniken', labelKey: 'forHospitals' },
+  { to: '/service', labelKey: 'service' },
+  { to: '/pricing', labelKey: 'pricing' },
 ];
+
+const LABEL_KEY_TO_I18N_KEY: Record<NavItem['labelKey'], keyof typeof de> = {
+  dashboard: 'nav.dashboard',
+  agencyDirectory: 'nav.agencyDirectory',
+  inquiries: 'nav.inquiries',
+  cooperations: 'nav.cooperations',
+  matches: 'nav.matches',
+  profile: 'nav.profile',
+  settings: 'nav.settings',
+  candidates: 'nav.candidates',
+  cases: 'nav.cases',
+  checklist: 'nav.checklist',
+  invoices: 'nav.invoices',
+  forAgencies: 'nav.forAgencies',
+  forHospitals: 'nav.forHospitals',
+  service: 'nav.service',
+  pricing: 'nav.pricing',
+};
+
+function LanguageSwitcher() {
+  const { locale, setLocale } = useLocale();
+
+  function toggle(next: Locale) {
+    if (next !== locale) setLocale(next);
+  }
+
+  return (
+    <div className="flex items-center overflow-hidden rounded-md border border-border text-xs font-medium">
+      <button
+        type="button"
+        onClick={() => toggle('de')}
+        className={cn('px-2 py-1', locale === 'de' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground')}
+      >
+        DE
+      </button>
+      <button
+        type="button"
+        onClick={() => toggle('en')}
+        className={cn('px-2 py-1', locale === 'en' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground')}
+      >
+        EN
+      </button>
+    </div>
+  );
+}
+
+function navLabel(item: NavItem, t: ReturnType<typeof useLocale>['t']): string {
+  return item.raw ?? t(LABEL_KEY_TO_I18N_KEY[item.labelKey]);
+}
 
 function navLinkClasses({ isActive }: { isActive: boolean }) {
   return cn(
@@ -66,6 +127,7 @@ function Logo() {
 
 function PublicHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { t } = useLocale();
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-card">
@@ -75,27 +137,31 @@ function PublicHeader() {
         <NavigationMenu className="hidden md:flex">
           <NavigationMenuList>
             {PUBLIC_NAV_ITEMS.map((item) => (
-              <NavigationMenuItem key={item.label}>
+              <NavigationMenuItem key={item.to}>
                 <NavigationMenuLink
                   href={item.to}
                   className={cn(navigationMenuTriggerStyle(), 'text-muted-foreground hover:text-foreground')}
                 >
-                  {item.label}
+                  {navLabel(item, t)}
                 </NavigationMenuLink>
               </NavigationMenuItem>
             ))}
             <NavigationMenuItem>
               <Link to="/login" className={cn(navigationMenuTriggerStyle(), 'text-muted-foreground hover:text-foreground')}>
-                Anmelden
+                {t('nav.login')}
               </Link>
             </NavigationMenuItem>
             <NavigationMenuItem>
               <Link to="/register">
-                <Button size="sm">Registrieren</Button>
+                <Button size="sm">{t('nav.register')}</Button>
               </Link>
             </NavigationMenuItem>
           </NavigationMenuList>
         </NavigationMenu>
+
+        <div className="hidden items-center gap-3 md:flex">
+          <LanguageSwitcher />
+        </div>
 
         <button
           type="button"
@@ -112,12 +178,12 @@ function PublicHeader() {
         <nav className="flex flex-col gap-1 border-t border-border px-4 py-3 md:hidden">
           {PUBLIC_NAV_ITEMS.map((item) => (
             <a
-              key={item.label}
+              key={item.to}
               href={item.to}
               className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground"
               onClick={() => setMenuOpen(false)}
             >
-              {item.label}
+              {navLabel(item, t)}
             </a>
           ))}
           <Link
@@ -125,13 +191,16 @@ function PublicHeader() {
             className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground"
             onClick={() => setMenuOpen(false)}
           >
-            Anmelden
+            {t('nav.login')}
           </Link>
           <Link to="/register" onClick={() => setMenuOpen(false)}>
             <Button size="sm" className="w-full">
-              Registrieren
+              {t('nav.register')}
             </Button>
           </Link>
+          <div className="pt-2">
+            <LanguageSwitcher />
+          </div>
         </nav>
       )}
     </header>
@@ -143,6 +212,8 @@ function AuthenticatedHeader({ role }: { role: UserRole }) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const navItems = NAV_ITEMS_BY_ROLE[role];
+  const { t } = useLocale();
+  const showLanguageSwitcher = role !== 'OPERATOR';
 
   async function handleLogout() {
     await logout();
@@ -156,12 +227,13 @@ function AuthenticatedHeader({ role }: { role: UserRole }) {
 
         <nav className="hidden items-center gap-1 md:flex">
           {navItems.map((item) => (
-            <NavLink key={item.label} to={item.to} className={navLinkClasses} end>
-              {item.label}
+            <NavLink key={item.to} to={item.to} className={navLinkClasses} end>
+              {navLabel(item, t)}
             </NavLink>
           ))}
+          {showLanguageSwitcher && <LanguageSwitcher />}
           <Button variant="ghost" size="sm" onClick={() => void handleLogout()}>
-            Logout
+            {t('nav.logout')}
           </Button>
         </nav>
 
@@ -180,17 +252,22 @@ function AuthenticatedHeader({ role }: { role: UserRole }) {
         <nav className="flex flex-col gap-1 border-t border-border px-4 py-3 md:hidden">
           {navItems.map((item) => (
             <NavLink
-              key={item.label}
+              key={item.to}
               to={item.to}
               className={navLinkClasses}
               end
               onClick={() => setMenuOpen(false)}
             >
-              {item.label}
+              {navLabel(item, t)}
             </NavLink>
           ))}
+          {showLanguageSwitcher && (
+            <div className="px-3 py-2">
+              <LanguageSwitcher />
+            </div>
+          )}
           <Button variant="ghost" size="sm" className="justify-start" onClick={() => void handleLogout()}>
-            Logout
+            {t('nav.logout')}
           </Button>
         </nav>
       )}
@@ -200,5 +277,9 @@ function AuthenticatedHeader({ role }: { role: UserRole }) {
 
 export function Header() {
   const user = useAuthStore((state) => state.user);
+  const viewAs = useViewAsStore();
+
+  if (viewAs.active && viewAs.type === 'public') return <PublicHeader />;
+  if (viewAs.active && user) return <AuthenticatedHeader role={user.role} />;
   return user ? <AuthenticatedHeader role={user.role} /> : <PublicHeader />;
 }

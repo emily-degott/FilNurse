@@ -68,7 +68,9 @@ export class AccountLifecycleService {
       },
     });
 
-    const webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:5173';
+    const webOrigin =
+      process.env.FRONTEND_URL?.split(',')[0]?.trim().replace(/\/+$/, '') ??
+      'http://localhost:5173';
     const verificationUrl = `${webOrigin}/verify-email?token=${rawToken}`;
     await this.mailerService.sendVerificationEmail(email, verificationUrl);
   }

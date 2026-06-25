@@ -28,4 +28,12 @@ export default defineConfig([
       'react-refresh/only-export-components': 'off',
     },
   },
+  {
+    // Context+Hook-Paar (LocaleProvider/useLocale) ist idiomatisches
+    // Co-Location-Pattern für React-Context, verletzt aber dieselbe Regel.
+    files: ['src/lib/i18n.tsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
 ])

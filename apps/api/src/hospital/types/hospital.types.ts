@@ -1,6 +1,12 @@
 import {
+  AgencyStatus,
+  CaseStatus,
+  ClinicType,
   GermanFederalState,
+  InquiryStatus,
+  InquiryUrgency,
   MatchStatus,
+  RelationStatus,
   RequirementStatus,
 } from '../../../generated/prisma/client';
 
@@ -13,6 +19,7 @@ export interface HospitalProfileCompleteness {
 export interface HospitalProfileResponse {
   id: string;
   name: string;
+  clinicType: ClinicType | null;
   address: string | null;
   city: string | null;
   federalState: GermanFederalState | null;
@@ -27,22 +34,17 @@ export interface HospitalProfileResponse {
   completeness: HospitalProfileCompleteness;
 }
 
-// Komprimiertes Kandidatenprofil für die Suchergebnisliste (UX-Spec 2.2).
-// Volle Kontaktdaten sind hier bewusst nicht enthalten (Datenschutz-Gate).
+// RA-8042-Pivot: kein Endpoint liefert dieses Shape je mit echten Daten —
+// matchedCandidates ist und bleibt ein leeres Array (siehe
+// HospitalRequirementDetailResponse). Der Typ existiert nur noch, um das
+// Response-Shape stabil zu halten, nicht um jemals NurseProfile-Daten an
+// HOSPITAL_ADMIN zurückzugeben.
 export interface CandidateSummary {
   caseId: string;
   qualification: string | null;
   yearsExperience: number | null;
   languageLevel: string | null;
   preferredRegion: string | null;
-}
-
-export interface MatchResponse {
-  id: string;
-  caseId: string;
-  hospitalProfileId: string;
-  status: MatchStatus;
-  updatedAt: string;
 }
 
 export interface HospitalRequirementResponse {
@@ -60,4 +62,51 @@ export interface HospitalRequirementResponse {
 // ("Grundlage für die Matching-Logik"). Platzhalter, bis dahin immer [].
 export interface HospitalRequirementDetailResponse extends HospitalRequirementResponse {
   matchedCandidates: CandidateSummary[];
+}
+
+// Agentur-Verzeichnis für Kliniken (Schritt 2/3) — RA-8042-Leitplanke:
+// candidateCount ist eine aggregierte Zahl (NurseProfile.count), kein
+// Profilelement, daher hier explizit erlaubt. Keine NurseProfile-Felder.
+export interface AgencyDirectoryItem {
+  id: string;
+  name: string;
+  country: string;
+  status: AgencyStatus;
+  specializations: string[];
+  teamSize: number | null;
+  candidateCount: number;
+}
+
+export interface SentHospitalInquiryResponse {
+  id: string;
+  agencyId: string;
+  agencyName: string;
+  message: string;
+  specialty: string | null;
+  urgency: InquiryUrgency;
+  status: InquiryStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HospitalRelationResponse {
+  id: string;
+  agencyId: string;
+  agencyName: string;
+  status: RelationStatus;
+  startDate: string | null;
+  createdAt: string;
+}
+
+// Match-Übersicht für Kliniken (Schritt 4) — RA-8042-Leitplanke:
+// candidateCount ist eine aggregierte Zahl (immer 1, da Case 1:1 zu
+// NurseProfile), niemals ein NurseProfile-Feld wie Name oder Qualifikation.
+export interface HospitalMatchResponse {
+  id: string;
+  caseId: string;
+  caseStatus: CaseStatus;
+  agencyName: string;
+  status: MatchStatus;
+  candidateCount: number;
+  createdAt: string;
 }

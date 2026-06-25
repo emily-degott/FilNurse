@@ -129,3 +129,37 @@ Nurse bisher schon nur ihr eigenes Profil sieht (`03-meta-spec-backend.md` Absch
 Datentrennung). Der Operator bleibt die einzige Rolle mit plattformweitem Überblick — das
 entspricht seiner neuen Rolle als SaaS-Plattform-Betreiber (siehe
 `01-meta-spec-roadmap-zielsetzung.md`, Abschnitt „Neue Zielgruppen").
+
+## 6. RA 8042 Compliance
+
+*Stand: 2026-06-21 — bindende rechtliche Grundannahme für die Plattform-Architektur, kein
+optionales Designprinzip.*
+
+FilNurse tritt **nicht als Arbeitsvermittler oder Recruiter** auf. Die Plattform ist
+ausschließlich ein **B2B-SaaS-CRM-Werkzeug** für DMW-lizenzierte philippinische
+Vermittlungsagenturen (Department of Migrant Workers), die nach dem *Migrant Workers and
+Overseas Filipinos Act* (Republic Act No. 8042), insbesondere Section 6, für die Anbahnung und
+Durchführung der Auslandsvermittlung philippinischer Pflegekräfte verantwortlich bleiben. Diese
+rechtliche Grundannahme ist bindend für die gesamte technische Umsetzung und überschreibt jede
+abweichende Implementierungsentscheidung:
+
+1. **Keine Selbstregistrierung von Pflegekräften.** Es gibt keinen `NURSE`-Useraccount und
+   keinen Self-Signup-Flow für Pflegekräfte. Kandidaten existieren ausschließlich als
+   CRM-Datensätze (`NurseProfile`) innerhalb der Mandantenwelt einer Agentur — angelegt,
+   gepflegt und gelöscht durch deren `AGENCY_ADMIN`-Mitarbeiter.
+2. **Keine direkte Sicht der Klinik auf Kandidatendaten.** Kein Endpunkt im `hospital`-Modul
+   liefert je echte `NurseProfile`-Felder zurück (siehe Abschnitt 9.4 in
+   `03-meta-spec-backend.md` sowie die Hospital-Service-Implementierung, in der
+   `matchedCandidates` strukturell ein leeres Array bleibt). Eine Klinik kann eine Anforderung
+   melden, aber niemals selbst durch eine Kandidatenliste blättern.
+3. **Kein direkter Kontakt Pflegekraft↔Klinik über die Plattform.** Jede Kommunikation und jede
+   Übermittlung von Kandidatendaten läuft ausschließlich über die vermittelnde Agentur als
+   verantwortliche CRM-Verwalterin. FilNurse stellt das Werkzeug, vermittelt aber selbst nicht.
+4. **Agenturen bleiben die rechtlich verantwortliche Vermittlungsstelle.** FilNurse prüft im
+   Onboarding-Prozess (Abschnitt 1.2) keine DMW-Lizenz im Sinne einer rechtlichen Garantie,
+   sondern führt nur eine kaufmännische Plausibilitätsprüfung durch — die Verantwortung für die
+   RA-8042-konforme Lizenzierung und Vermittlungstätigkeit liegt bei der Agentur selbst, nicht
+   bei FilNurse.
+
+Jede künftige Funktionserweiterung (z. B. Matching-Automatisierung, Benachrichtigungen) muss
+gegen diese vier Punkte geprüft werden, bevor sie umgesetzt wird.

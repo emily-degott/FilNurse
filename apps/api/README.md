@@ -44,6 +44,18 @@ $ npm run start:dev
 $ npm run start:prod
 ```
 
+## Datenbank-Seed
+
+Legt den initialen Operator-Admin-Account an (`admin@filnurse.com` / `FilNurse2024!`,
+bereits `emailVerified: true`) — erforderlich, um sich nach dem ersten Aufsetzen der
+Datenbank überhaupt als OPERATOR einzuloggen und Agenturen anzulegen:
+
+```bash
+$ npx prisma db seed
+```
+
+Idempotent (`upsert` auf die Email) — mehrfaches Ausführen legt den Account nicht doppelt an.
+
 ## Run tests
 
 ```bash

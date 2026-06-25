@@ -3,6 +3,8 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/auth/auth.store';
 import { roleHome } from '@/auth/roleHome';
+import { getAgencyProfile } from '@/api/agency';
+import { getHospitalProfile } from '@/api/hospital';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -26,7 +28,29 @@ export function LoginPage() {
     try {
       await login(values.email, values.password);
       const user = useAuthStore.getState().user;
-      navigate(user ? roleHome(user.role) : '/login', { replace: true });
+      if (!user) {
+        navigate('/login', { replace: true });
+        return;
+      }
+
+      if (user.role === 'AGENCY_ADMIN') {
+        const profile = await getAgencyProfile();
+        navigate(profile.completeness.percent === 0 ? '/agency/profile' : roleHome(user.role), {
+          replace: true,
+        });
+        return;
+      }
+
+      if (user.role === 'HOSPITAL_ADMIN') {
+        const profile = await getHospitalProfile();
+        navigate(
+          !profile || profile.completeness.percent === 0 ? '/hospital/profile' : roleHome(user.role),
+          { replace: true },
+        );
+        return;
+      }
+
+      navigate(roleHome(user.role), { replace: true });
     } catch {
       // error is surfaced via the store's `error` field
     } finally {
@@ -79,6 +103,11 @@ export function LoginPage() {
             </form>
           </Form>
           <p className="mt-4 text-center text-sm text-muted-foreground">
+            <Link to="/forgot-password" className="font-medium text-primary hover:underline">
+              Passwort vergessen?
+            </Link>
+          </p>
+          <p className="mt-2 text-center text-sm text-muted-foreground">
             Noch kein Konto?{' '}
             <Link to="/register" className="font-medium text-primary hover:underline">
               Registrieren

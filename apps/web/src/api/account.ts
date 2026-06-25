@@ -11,3 +11,11 @@ export async function deleteUnverifiedAccount(email: string, password: string): 
 export async function changeEmail(newEmail: string): Promise<void> {
   await apiClient.patch('/auth/email', { newEmail });
 }
+
+export async function forgotPassword(email: string): Promise<void> {
+  await apiClient.post('/auth/forgot-password', { email });
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  await apiClient.post('/auth/reset-password', { token, newPassword });
+}

@@ -4,18 +4,25 @@ import {
   Get,
   Param,
   Patch,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { OperatorService } from './operator.service';
 import { ReviewDocumentDto } from './dto/review-document.dto';
 import { UpdateCaseStatusDto } from './dto/update-case-status.dto';
+import { UpdateMatchStatusDto } from './dto/update-match-status.dto';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 import {
   AuditLogEntry,
   CaseStatusUpdateResponse,
   DocumentReviewResponse,
+  HospitalListItem,
+  ImpersonationResponse,
   InactiveUserItem,
+  OperatorCaseItem,
+  OperatorInvoiceItem,
+  OperatorMatchItem,
   ReviewQueueItem,
   UserStatusUpdateResponse,
 } from './types/operator.types';
@@ -38,10 +45,11 @@ export class OperatorController {
 
   @Patch('documents/:id/review')
   reviewDocument(
+    @CurrentUser() user: RequestUser,
     @Param('id') id: string,
     @Body() dto: ReviewDocumentDto,
   ): Promise<DocumentReviewResponse> {
-    return this.operatorService.reviewDocument(id, dto);
+    return this.operatorService.reviewDocument(id, dto, user.id);
   }
 
   @Patch('cases/:id/status')
@@ -72,5 +80,41 @@ export class OperatorController {
     @Body() dto: UpdateUserStatusDto,
   ): Promise<UserStatusUpdateResponse> {
     return this.operatorService.updateUserStatus(id, dto, user.id);
+  }
+
+  @Get('hospitals')
+  listHospitals(): Promise<HospitalListItem[]> {
+    return this.operatorService.listHospitals();
+  }
+
+  @Get('cases')
+  listCases(): Promise<OperatorCaseItem[]> {
+    return this.operatorService.listCases();
+  }
+
+  @Get('invoices')
+  listInvoices(): Promise<OperatorInvoiceItem[]> {
+    return this.operatorService.listInvoices();
+  }
+
+  @Get('matches')
+  listMatches(): Promise<OperatorMatchItem[]> {
+    return this.operatorService.listMatches();
+  }
+
+  @Patch('matches/:id')
+  updateMatchStatus(
+    @Param('id') id: string,
+    @Body() dto: UpdateMatchStatusDto,
+  ): Promise<OperatorMatchItem> {
+    return this.operatorService.updateMatchStatus(id, dto);
+  }
+
+  @Post('impersonate/:userId')
+  impersonate(
+    @CurrentUser() user: RequestUser,
+    @Param('userId') userId: string,
+  ): Promise<ImpersonationResponse> {
+    return this.operatorService.impersonate(userId, user.id);
   }
 }

@@ -10,6 +10,7 @@ const alertVariants = cva(
       variant: {
         default: 'bg-background text-foreground',
         destructive: 'border-destructive/50 text-destructive [&>svg]:text-destructive',
+        info: 'border-blue-200 bg-blue-50 text-blue-900 [&>svg]:text-blue-600',
       },
     },
     defaultVariants: {
@@ -43,9 +44,9 @@ AlertDescription.displayName = 'AlertDescription';
 // Praktischer Wrapper für den häufigsten FilNurse-Anwendungsfall (Formular-
 // Fehlermeldung), damit nicht jede Form-Seite Alert+AlertDescription manuell
 // zusammensetzen muss.
-function ErrorAlert({ children }: { children: React.ReactNode }) {
+function ErrorAlert({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <Alert variant="destructive">
+    <Alert variant="destructive" className={className}>
       <AlertDescription>{children}</AlertDescription>
     </Alert>
   );

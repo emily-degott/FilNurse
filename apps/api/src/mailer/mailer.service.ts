@@ -1,27 +1,92 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Resend } from 'resend';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type SMTPTransport from 'nodemailer/lib/smtp-transport';
 
-// Lokales Testing per Ethereal (nodemailer.createTestAccount()) — echte
-// Zustellung ist für diesen Build nicht gefordert ("kein echter Mailversand
-// nötig"), aber der Versand läuft über einen echten SMTP-Transport statt
-// nur console.log wie beim bisherigen Passwort-Reset-Stub. Der Test-Account
-// wird einmal lazy erzeugt und für die Prozesslaufzeit wiederverwendet.
+// Resend für echten Mailversand, sobald RESEND_API_KEY gesetzt ist (Beta-
+// Launch). Ohne Key (lokale Entwicklung/CI) Ethereal-Fallback wie bisher —
+// damit der Dev-Flow ohne Resend-Account weiter funktioniert.
 @Injectable()
 export class MailerService {
   private readonly logger = new Logger(MailerService.name);
-  private transporterPromise: Promise<
+  private readonly resend: Resend | null;
+  private readonly mailFrom: string;
+  private etherealTransporterPromise: Promise<
     Transporter<SMTPTransport.SentMessageInfo>
   > | null = null;
 
-  private async getTransporter(): Promise<
-    Transporter<SMTPTransport.SentMessageInfo>
-  > {
-    this.transporterPromise ??= this.createTransporter();
-    return this.transporterPromise;
+  constructor(private readonly config: ConfigService) {
+    const apiKey = this.config.get<string>('RESEND_API_KEY');
+    this.resend = apiKey ? new Resend(apiKey) : null;
+    this.mailFrom =
+      this.config.get<string>('MAIL_FROM') ?? 'onboarding@resend.dev';
   }
 
-  private async createTransporter(): Promise<
+  async sendVerificationEmail(
+    to: string,
+    verificationUrl: string,
+  ): Promise<void> {
+    await this.send(
+      to,
+      'Bitte bestätige deine E-Mail-Adresse',
+      `<p>Bitte bestätige deine E-Mail-Adresse, um dein FilNurse-Konto zu aktivieren:</p><p><a href="${verificationUrl}">${verificationUrl}</a></p>`,
+      `Bitte bestätige deine E-Mail-Adresse: ${verificationUrl}`,
+    );
+    this.logger.log(`Verification email sent to ${to}`);
+  }
+
+  async sendPasswordResetMail(to: string, resetUrl: string): Promise<void> {
+    await this.send(
+      to,
+      'FilNurse – Passwort zurücksetzen',
+      `<p>Du hast eine Zurücksetzung deines Passworts angefordert. Klicke auf den folgenden Link, um ein neues Passwort zu vergeben:</p><p><a href="${resetUrl}">${resetUrl}</a></p><p>Falls du das nicht warst, kannst du diese E-Mail ignorieren.</p>`,
+      `Setze dein Passwort zurück: ${resetUrl}`,
+    );
+    this.logger.log(`Password reset email sent to ${to}`);
+  }
+
+  private async send(
+    to: string,
+    subject: string,
+    html: string,
+    text: string,
+  ): Promise<void> {
+    if (this.resend) {
+      await this.resend.emails.send({
+        from: this.mailFrom,
+        to,
+        subject,
+        html,
+        text,
+      });
+      return;
+    }
+
+    const transporter = await this.getEtherealTransporter();
+    const info = await transporter.sendMail({
+      from: '"FilNurse" <no-reply@filnurse.test>',
+      to,
+      subject,
+      text,
+      html,
+    });
+    const previewUrl = nodemailer.getTestMessageUrl(info);
+    if (previewUrl) {
+      // Kein RESEND_API_KEY gesetzt (lokale Entwicklung) — Preview-URL ist
+      // sonst nirgendwo sichtbar.
+      console.log('📧 E-Mail Preview:', previewUrl);
+    }
+  }
+
+  private async getEtherealTransporter(): Promise<
+    Transporter<SMTPTransport.SentMessageInfo>
+  > {
+    this.etherealTransporterPromise ??= this.createEtherealTransporter();
+    return this.etherealTransporterPromise;
+  }
+
+  private async createEtherealTransporter(): Promise<
     Transporter<SMTPTransport.SentMessageInfo>
   > {
     const testAccount = await nodemailer.createTestAccount();
@@ -31,27 +96,5 @@ export class MailerService {
       secure: testAccount.smtp.secure,
       auth: { user: testAccount.user, pass: testAccount.pass },
     });
-  }
-
-  async sendVerificationEmail(
-    to: string,
-    verificationUrl: string,
-  ): Promise<void> {
-    const transporter = await this.getTransporter();
-    const info = await transporter.sendMail({
-      from: '"FilNurse" <no-reply@filnurse.test>',
-      to,
-      subject: 'Bitte bestätige deine E-Mail-Adresse',
-      text: `Bitte bestätige deine E-Mail-Adresse: ${verificationUrl}`,
-      html: `<p>Bitte bestätige deine E-Mail-Adresse, um dein FilNurse-Konto zu aktivieren:</p><p><a href="${verificationUrl}">${verificationUrl}</a></p>`,
-    });
-    this.logger.log(`Verification email queued for ${to}: ${verificationUrl}`);
-    const previewUrl = nodemailer.getTestMessageUrl(info);
-    if (previewUrl) {
-      // P0-Fix: Ethereal-Konto wird dynamisch erzeugt, die Preview-URL ist
-      // sonst nirgendwo sichtbar — console.log statt nur Nest-Logger, damit
-      // sie im Terminal garantiert auftaucht.
-      console.log('📧 E-Mail Preview:', previewUrl);
-    }
   }
 }

@@ -3,23 +3,25 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { notImplemented } from '../common/not-implemented';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccountLifecycleService } from '../account/account-lifecycle.service';
 import { UpdateHospitalProfileDto } from './dto/update-hospital-profile.dto';
-import { CandidateFilterDto } from './dto/candidate-filter.dto';
-import { UpdateMatchStatusDto } from './dto/update-match-status.dto';
 import { CreateRequirementDto } from './dto/create-requirement.dto';
 import { UpdateRequirementDto } from './dto/update-requirement.dto';
+import { CreateHospitalInquiryDto } from './dto/create-hospital-inquiry.dto';
 import {
-  CandidateSummary,
+  AgencyDirectoryItem,
+  HospitalMatchResponse,
   HospitalProfileCompleteness,
   HospitalProfileResponse,
+  HospitalRelationResponse,
   HospitalRequirementDetailResponse,
   HospitalRequirementResponse,
-  MatchResponse,
+  SentHospitalInquiryResponse,
 } from './types/hospital.types';
 import {
+  AgencyHospitalRelation,
+  HospitalInquiry,
   HospitalProfile,
   HospitalRequirement,
 } from '../../generated/prisma/client';
@@ -79,6 +81,7 @@ function toProfileResponse(profile: HospitalProfile): HospitalProfileResponse {
   return {
     id: profile.id,
     name: profile.name,
+    clinicType: profile.clinicType,
     address: profile.address,
     city: profile.city,
     federalState: profile.federalState,
@@ -124,6 +127,7 @@ export class HospitalService {
 
     const data = {
       name: dto.name,
+      clinicType: dto.clinicType ?? null,
       address: dto.address ?? null,
       city: dto.city ?? null,
       federalState: dto.federalState ?? null,
@@ -161,6 +165,7 @@ export class HospitalService {
   ): Promise<void> {
     const trackedFields: Array<keyof HospitalProfile> = [
       'name',
+      'clinicType',
       'address',
       'city',
       'federalState',
@@ -200,28 +205,6 @@ export class HospitalService {
         });
       }
     }
-  }
-
-  async searchCandidates(
-    _userId: string,
-    _filter: CandidateFilterDto,
-  ): Promise<CandidateSummary[]> {
-    notImplemented();
-  }
-
-  async expressInterest(
-    _userId: string,
-    _caseId: string,
-  ): Promise<MatchResponse> {
-    notImplemented();
-  }
-
-  async updateMatchStatus(
-    _userId: string,
-    _matchId: string,
-    _dto: UpdateMatchStatusDto,
-  ): Promise<MatchResponse> {
-    notImplemented();
   }
 
   // Pflichtfelder aus dem Klinik-Profil müssen vollständig sein, bevor die
@@ -337,4 +320,141 @@ export class HospitalService {
     });
     return toRequirementResponse(updated);
   }
+
+  // Agentur-Verzeichnis (Schritt 2/3) — RA-8042-Leitplanke: niemals
+  // NurseProfile-Felder, candidateCount ist eine aggregierte Zahl.
+  async listAgencyDirectory(): Promise<AgencyDirectoryItem[]> {
+    const agencies = await this.prisma.agency.findMany({
+      where: { status: { not: 'suspended' } },
+      orderBy: { name: 'asc' },
+      include: { _count: { select: { nurseProfiles: true } } },
+    });
+    return agencies.map((agency) => ({
+      id: agency.id,
+      name: agency.name,
+      country: agency.country,
+      status: agency.status,
+      specializations: agency.specializations,
+      teamSize: agency.teamSize,
+      candidateCount: agency._count.nurseProfiles,
+    }));
+  }
+
+  private async requireOwnProfile(userId: string): Promise<HospitalProfile> {
+    const profile = await this.prisma.hospitalProfile.findUnique({
+      where: { userId },
+    });
+    if (!profile) {
+      throw new BadRequestException(
+        'Bitte zuerst dein Klinik-Profil ausfüllen.',
+      );
+    }
+    return profile;
+  }
+
+  async createInquiry(
+    userId: string,
+    dto: CreateHospitalInquiryDto,
+  ): Promise<SentHospitalInquiryResponse> {
+    const profile = await this.requireOwnProfile(userId);
+    const agency = await this.prisma.agency.findUnique({
+      where: { id: dto.agencyId },
+    });
+    if (!agency) {
+      throw new NotFoundException('Agentur nicht gefunden.');
+    }
+
+    const inquiry = await this.prisma.hospitalInquiry.create({
+      data: {
+        hospitalProfileId: profile.id,
+        agencyId: dto.agencyId,
+        message: dto.message,
+        specialty: dto.specialty ?? null,
+        urgency: dto.urgency ?? 'medium',
+      },
+      include: { agency: true },
+    });
+    return toSentInquiryResponse(inquiry);
+  }
+
+  async listInquiries(userId: string): Promise<SentHospitalInquiryResponse[]> {
+    const profile = await this.prisma.hospitalProfile.findUnique({
+      where: { userId },
+    });
+    if (!profile) return [];
+    const inquiries = await this.prisma.hospitalInquiry.findMany({
+      where: { hospitalProfileId: profile.id },
+      include: { agency: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    return inquiries.map(toSentInquiryResponse);
+  }
+
+  async listRelations(userId: string): Promise<HospitalRelationResponse[]> {
+    const profile = await this.prisma.hospitalProfile.findUnique({
+      where: { userId },
+    });
+    if (!profile) return [];
+    const relations = await this.prisma.agencyHospitalRelation.findMany({
+      where: { hospitalProfileId: profile.id },
+      include: { agency: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    return relations.map(toRelationResponse);
+  }
+
+  // RA-8042-konforme Match-Übersicht (Schritt 4) — niemals NurseProfile-
+  // Felder, candidateCount ist immer 1 (Case ist 1:1 zu NurseProfile),
+  // dient nur dazu, das Response-Shape analog zu listAgencyDirectory zu
+  // halten, ohne je einen Namen oder ein Profilfeld zurückzugeben.
+  async listMatches(userId: string): Promise<HospitalMatchResponse[]> {
+    const profile = await this.prisma.hospitalProfile.findUnique({
+      where: { userId },
+    });
+    if (!profile) return [];
+
+    const matches = await this.prisma.match.findMany({
+      where: { hospitalProfileId: profile.id },
+      include: { case: { include: { agency: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    return matches.map((match) => ({
+      id: match.id,
+      caseId: match.caseId,
+      caseStatus: match.case.status,
+      agencyName: match.case.agency?.name ?? 'Unbekannte Agentur',
+      status: match.status,
+      candidateCount: 1,
+      createdAt: match.createdAt.toISOString(),
+    }));
+  }
+}
+
+function toSentInquiryResponse(
+  inquiry: HospitalInquiry & { agency: { name: string } },
+): SentHospitalInquiryResponse {
+  return {
+    id: inquiry.id,
+    agencyId: inquiry.agencyId,
+    agencyName: inquiry.agency.name,
+    message: inquiry.message,
+    specialty: inquiry.specialty,
+    urgency: inquiry.urgency,
+    status: inquiry.status,
+    createdAt: inquiry.createdAt.toISOString(),
+    updatedAt: inquiry.updatedAt.toISOString(),
+  };
+}
+
+function toRelationResponse(
+  relation: AgencyHospitalRelation & { agency: { name: string } },
+): HospitalRelationResponse {
+  return {
+    id: relation.id,
+    agencyId: relation.agencyId,
+    agencyName: relation.agency.name,
+    status: relation.status,
+    startDate: relation.startDate?.toISOString() ?? null,
+    createdAt: relation.createdAt.toISOString(),
+  };
 }

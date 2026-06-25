@@ -22,7 +22,6 @@ datasource db {
 // für spätere zusätzliche, nicht-admin Klinik-Rollen offen, ohne den Wert zu
 // überladen.
 enum UserRole {
-  NURSE
   HOSPITAL_ADMIN
   OPERATOR
   AGENCY_ADMIN
@@ -52,8 +51,13 @@ enum CaseStatus {
   rejected
 }
 
-// Match-Status (Case x Hospital-Ebene) — Backend-Spec Abschnitt 3
+// Match-Status (Case x Hospital-Ebene) — Backend-Spec Abschnitt 3.
+// "proposed"/"rejected"/"withdrawn" ergänzt für den Agentur-Vorschlag-Workflow
+// (Agentur schlägt vor -> Operator nimmt an/lehnt ab, Agentur kann zurückziehen
+// solange noch "proposed"); die übrigen Werte bleiben für die spätere,
+// granularere Interview-Pipeline reserviert.
 enum MatchStatus {
+  proposed
   interested
   interview_requested
   interview_scheduled
@@ -61,6 +65,8 @@ enum MatchStatus {
   offer_made
   accepted
   declined
+  rejected
+  withdrawn
   closed_other_match
 }
 
@@ -88,6 +94,14 @@ enum DocumentType {
   birth_certificate
   resume
   professional_license
+  // Dokument-Tracking v2 (Stufe 2/3, 05-meta-spec-recruitment-process.md
+  // Abschnitt 5.1) — ergänzt statt ersetzt die bestehenden Werte oben.
+  apostille_translations
+  recognition_application_confirmation
+  employment_contract
+  visa_application_confirmation
+  health_insurance_proof
+  housing_proof
   other
 }
 
@@ -127,6 +141,28 @@ enum AdaptationMeasureRequired {
   EXAM
 }
 
+// Dokument-Tracking v2 (05-meta-spec-recruitment-process.md Abschnitt 5) —
+// bildet den Verfahrensstatus des Antrags bei der Anerkennungsbehörde ab.
+// Bewusst eigener Enum/Feld statt Wiederverwendung von RecognitionStatus/
+// recognitionStatus oben, da diese das fachliche Anerkennungs-Ergebnis
+// (FULL/PARTIAL/...) abbilden, hier aber unabhängig davon der Antrags-
+// Verfahrensstatus gemeint ist.
+enum RecognitionApplicationStatus {
+  NOT_STARTED
+  APPLICATION_SUBMITTED
+  CONFIRMATION_RECEIVED
+  APPROVED
+  REJECTED
+}
+
+enum VisaStatus {
+  NOT_STARTED
+  APPLICATION_SUBMITTED
+  APPOINTMENT_SCHEDULED
+  APPROVED
+  REJECTED
+}
+
 // Die 16 deutschen Bundesländer — bestimmt die zuständige
 // Anerkennungsbehörde (05-meta-spec-recruitment-process.md Abschnitt 1.3).
 enum GermanFederalState {
@@ -146,6 +182,15 @@ enum GermanFederalState {
   SACHSEN_ANHALT
   SCHLESWIG_HOLSTEIN
   THUERINGEN
+}
+
+enum ClinicType {
+  ALLGEMEINKRANKENHAUS
+  UNIVERSITAETSKLINIK
+  FACHKLINIK
+  REHABILITATIONSKLINIK
+  PFLEGEHEIM
+  AMBULANTE_EINRICHTUNG
 }
 
 enum NotificationType {
@@ -173,6 +218,48 @@ enum UserStatus {
 enum RequirementStatus {
   open
   closed
+}
+
+// Billing-Erweiterung (Operator-Backoffice) — Rechnungsstatus-Lebenszyklus
+// analog zu AgencyStatus/UserStatus: einfache, manuell gepflegte State
+// Machine ohne Payment-Provider-Integration (07-meta-spec-saas-
+// multitenancy.md Abschnitt 2: "tatsächliche Abrechnungs-Implementierung
+// nicht Teil dieses Builds" — diese Invoice-Verwaltung ist eine einfache
+// CRM-Ablage, kein echter Billing-/Payment-Flow).
+enum InvoiceStatus {
+  draft
+  sent
+  paid
+  overdue
+  cancelled
+}
+
+// Agentur-Klinik-Kooperation — bildet ab, dass eine Agentur mit mehreren
+// Kliniken zusammenarbeiten kann, unabhängig vom bestehenden nullable
+// HospitalProfile.agencyId (das die "anlegende" Agentur markiert, nicht
+// jede Kooperationsbeziehung).
+enum RelationStatus {
+  pending
+  active
+  paused
+  ended
+}
+
+enum InquiryUrgency {
+  low
+  medium
+  high
+}
+
+// Anfrage einer Klinik an eine Agentur — bewusst getrennt vom bestehenden
+// HospitalRequirement (das eine offene Stelle beschreibt): eine
+// HospitalInquiry ist eine direkte Kontaktaufnahme zu einer bestimmten
+// Agentur, kein Stellenangebot.
+enum InquiryStatus {
+  open
+  acknowledged
+  declined
+  converted
 }
 
 // ---------------------------------------------------------------------------
@@ -223,14 +310,109 @@ model Agency {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
+  // Agentur-Profil-Erweiterung (Operator-Backoffice / Agentur-Self-Service-
+  // Profilseite) — alle nullable, da bestehende Agenturen ohne diese Felder
+  // angelegt wurden (Upsert-/Draft-Pattern wie beim Nurse-/Hospital-Profil).
+  dmwLicenseNumber String?
+  dmwLicenseExpiry DateTime?
+  address          String?
+  city             String?
+  website          String?
+  description      String?
+  specializations  String[]  @default([])
+  foundedYear      Int?
+  teamSize         Int?
+
   users                User[]
   nurseProfiles        NurseProfile[]
   hospitalProfiles     HospitalProfile[]
   cases                Case[]
   hospitalRequirements HospitalRequirement[]
   documents            Document[]
+  invoices             Invoice[]
+  hospitalRelations    AgencyHospitalRelation[]
+  inquiries            HospitalInquiry[]
 
   @@map("agencies")
+}
+
+// Rechnung der Agentur an eine Klinik (CRM-Ablage, kein Payment-Flow —
+// siehe InvoiceStatus-Kommentar oben). hospitalId/caseId sind optional,
+// da eine Rechnung auch ohne konkrete Klinik-/Case-Zuordnung als
+// allgemeiner Beleg angelegt werden kann.
+model Invoice {
+  id       String @id @default(uuid())
+  agencyId String
+  agency   Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  hospitalId String?
+  hospital   HospitalProfile? @relation(fields: [hospitalId], references: [id], onDelete: SetNull)
+
+  caseId String?
+  case   Case?   @relation(fields: [caseId], references: [id], onDelete: SetNull)
+
+  number      String        @unique
+  status      InvoiceStatus @default(draft)
+  amountEur   Decimal
+  dueDate     DateTime?
+  paidAt      DateTime?
+  description String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([agencyId])
+  @@index([hospitalId])
+  @@index([caseId])
+  @@map("invoices")
+}
+
+// Kooperationsbeziehung zwischen Agentur und Klinik — entsteht z. B. wenn
+// eine HospitalInquiry zu "converted" wechselt, oder manuell durch die
+// Agentur angelegt.
+model AgencyHospitalRelation {
+  id       String @id @default(uuid())
+  agencyId String
+  agency   Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  hospitalProfileId String
+  hospitalProfile   HospitalProfile @relation(fields: [hospitalProfileId], references: [id], onDelete: Cascade)
+
+  status    RelationStatus @default(pending)
+  startDate DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([agencyId, hospitalProfileId])
+  @@index([agencyId])
+  @@index([hospitalProfileId])
+  @@map("agency_hospital_relations")
+}
+
+// Anfrage einer Klinik an eine Agentur (RA-8042-konform: die Klinik
+// kontaktiert die Agentur, niemals direkt eine Pflegekraft — siehe
+// RA-8042-Compliance-Abschnitt in CLAUDE.md).
+model HospitalInquiry {
+  id String @id @default(uuid())
+
+  hospitalProfileId String
+  hospitalProfile   HospitalProfile @relation(fields: [hospitalProfileId], references: [id], onDelete: Cascade)
+
+  agencyId String
+  agency   Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+
+  message   String
+  specialty String?
+  urgency   InquiryUrgency @default(medium)
+  status    InquiryStatus  @default(open)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([hospitalProfileId])
+  @@index([agencyId])
+  @@map("hospital_inquiries")
 }
 
 // Protokolliert Account-/Profil-Änderungen (06-meta-spec-datenschutz-
@@ -312,9 +494,9 @@ model EmailVerificationToken {
 // Wizards), die Pflichtfeld-Regeln aus der Meta-Spec werden auf
 // Service-/Wizard-Ebene durchgesetzt (Profil-Vollständigkeits-Anzeige).
 model NurseProfile {
-  id     String @id @default(uuid())
-  userId String @unique
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String  @id @default(uuid())
+  userId String? @unique
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   firstName   String
   lastName    String
@@ -336,6 +518,17 @@ model NurseProfile {
 
   recognitionStatus         RecognitionStatus         @default(NOT_STARTED)
   adaptationMeasureRequired AdaptationMeasureRequired @default(UNKNOWN)
+
+  // Dokument-Tracking v2 (05-meta-spec-recruitment-process.md Abschnitt 5) —
+  // Verfahrensstatus der Anträge bei Anerkennungsbehörde/Botschaft, getrennt
+  // vom fachlichen recognitionStatus-Ergebnis oben.
+  recognitionApplicationStatus RecognitionApplicationStatus @default(NOT_STARTED)
+  recognitionSubmittedAt       DateTime?
+  recognitionConfirmedAt       DateTime?
+
+  visaStatus      VisaStatus @default(NOT_STARTED)
+  visaSubmittedAt DateTime?
+  visaConfirmedAt DateTime?
 
   preferredRegion String?
   availableFrom   DateTime?
@@ -367,6 +560,7 @@ model HospitalProfile {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   name                    String
+  clinicType              ClinicType?
   address                 String?
   city                    String?
   federalState            GermanFederalState?
@@ -389,6 +583,9 @@ model HospitalProfile {
 
   matches      Match[]
   requirements HospitalRequirement[]
+  invoices     Invoice[]
+  relations    AgencyHospitalRelation[]
+  inquiries    HospitalInquiry[]
 
   @@index([agencyId])
   @@map("hospital_profiles")
@@ -430,7 +627,9 @@ model Document {
   type            DocumentType
   status          DocumentStatus @default(pending_review)
   fileUrl         String
+  issuedAt        DateTime?
   expiresAt       DateTime?
+  notes           String?
   rejectionReason String?
 
   // SaaS-Pivot: nullable, vom Service-Layer aus der Agency des zugehörigen
@@ -463,6 +662,7 @@ model Case {
 
   matches      Match[]
   statusEvents StatusEvent[]
+  invoices     Invoice[]
 
   @@index([status])
   @@index([agencyId])
@@ -476,7 +676,7 @@ model Match {
   hospitalProfileId String
   hospitalProfile   HospitalProfile @relation(fields: [hospitalProfileId], references: [id], onDelete: Cascade)
 
-  status MatchStatus @default(interested)
+  status MatchStatus @default(proposed)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

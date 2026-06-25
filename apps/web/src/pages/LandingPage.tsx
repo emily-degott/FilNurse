@@ -1,34 +1,43 @@
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 
 interface StepItem {
   title: string;
   description: string;
 }
 
-const NURSE_STEPS: StepItem[] = [
-  { title: 'Profil anlegen', description: 'Qualifikation, Erfahrung, Sprache und Verfügbarkeit einmal hinterlegen.' },
-  { title: 'Match erhalten', description: 'Passende Kliniken in Deutschland melden Interesse an deinem Profil.' },
-  { title: 'Einsatz starten', description: 'Interview, Zusage, Onboarding — wir begleiten jeden Schritt.' },
+// B2B-SaaS-CRM-Positionierung (RA-8042-Pivot): FilNurse vermittelt nicht
+// selbst, sondern stellt DMW-lizenzierten Agenturen das CRM-Werkzeug, mit dem
+// sie ihre eigenen Kandidaten verwalten und Kliniken als Partner anbinden.
+const HOW_IT_WORKS_STEPS: StepItem[] = [
+  {
+    title: 'Agentur wird angebunden',
+    description:
+      'Der FilNurse-Operator richtet eurer DMW-lizenzierten Agentur einen Zugang ein.',
+  },
+  {
+    title: 'Kandidaten im CRM verwalten',
+    description:
+      'Eure Agentur pflegt Profile, Dokumente und Status eurer Pflegekräfte zentral im System.',
+  },
+  {
+    title: 'Klinikpartner gewinnen',
+    description:
+      'Kliniken melden ihren Bedarf, eure Agentur vermittelt passende Kandidaten direkt.',
+  },
 ];
 
-const HOSPITAL_STEPS: StepItem[] = [
-  { title: 'Bedarf melden', description: 'Fachrichtung, Starttermin und gewünschte Qualifikationen angeben.' },
-  { title: 'Kandidaten erhalten', description: 'Vorgeprüfte Pflegekräfte, die zu deinem Anforderungsprofil passen.' },
-  { title: 'Auswahl treffen', description: 'Interviews führen und die passende Pflegekraft einstellen.' },
-];
-
-const NURSE_BENEFITS = [
-  'Bewerbungsunterlagen einmal einreichen, für mehrere Kliniken sichtbar',
-  'Transparenter Status jederzeit einsehbar — kein Rätselraten',
-  'Persönliche Begleitung durch ein Operator-Team statt anonymer Formulare',
+const AGENCY_BENEFITS = [
+  'Zentrales CRM für alle Kandidaten — Profile, Dokumente, Lizenzen, Status',
+  'Automatischer Case-Workflow vom Entwurf bis zur Vermittlung',
+  'Volle Datenhoheit: nur eure Agentur sieht und verwaltet eure Kandidaten',
 ];
 
 const HOSPITAL_BENEFITS = [
-  'Vorgeprüfte Profile statt unstrukturierter Bewerbungen',
-  'Filter nach Qualifikation, Erfahrung, Sprachlevel und Verfügbarkeit',
-  'Strukturierter Interview- und Entscheidungsprozess',
+  'Direkter Kontakt zu lizenzierten Vermittlungsagenturen statt anonymer Bewerbungen',
+  'Anforderungen strukturiert melden — Fachrichtung, Starttermin, Qualifikation',
+  'Zusammenarbeit ausschließlich über geprüfte Agenturpartner (RA 8042-konform)',
 ];
 
 function StepList({ steps }: { steps: StepItem[] }) {
@@ -75,67 +84,58 @@ export function LandingPage() {
           FilNurse
         </h1>
         <p className="mx-auto mt-3 max-w-2xl text-base text-muted-foreground md:text-lg">
-          FilNurse vermittelt qualifizierte Pflegekräfte aus den Philippinen an deutsche
-          Krankenhäuser — transparent, geprüft, persönlich begleitet.
+          Das SaaS-CRM für lizenzierte Vermittlungsagenturen — verwaltet eure
+          Pflegekräfte-Kandidaten zentral und vermittelt sie an deutsche
+          Krankenhäuser.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link to="/register?role=nurse">
+          <Link to="/#fuer-agenturen">
             <Button size="lg" className="w-full sm:w-auto">
-              Als Pflegekraft bewerben
+              Für Agenturen
             </Button>
           </Link>
-          <Link to="/register?role=hospital">
+          <Link to="/register">
             <Button size="lg" variant="outline" className="w-full sm:w-auto">
-              Pflegepersonal finden
+              Für Kliniken
             </Button>
           </Link>
         </div>
       </section>
 
       <section className="border-t border-border bg-secondary/40 px-4 py-16">
-        <div className="mx-auto max-w-5xl">
+        <div className="mx-auto max-w-3xl">
           <h2 className="text-center text-2xl font-bold tracking-tight text-foreground md:text-3xl">
             Wie es funktioniert
           </h2>
-          <div className="mt-10 grid gap-6 md:grid-cols-2">
+          <div className="mt-10">
             <Card>
-              <CardHeader>
-                <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary">
-                  Für Pflegekräfte
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <StepList steps={NURSE_STEPS} />
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm font-semibold uppercase tracking-wide text-primary">
-                  Für Kliniken
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <StepList steps={HOSPITAL_STEPS} />
+              <CardContent className="pt-6">
+                <StepList steps={HOW_IT_WORKS_STEPS} />
               </CardContent>
             </Card>
           </div>
         </div>
       </section>
 
-      <section id="fuer-pflegekraefte" className="border-t border-border px-4 py-16">
+      <section id="fuer-agenturen" className="border-t border-border px-4 py-16">
         <div className="mx-auto max-w-3xl">
           <h2 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">
-            Für Pflegekräfte
+            Für Agenturen
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground md:text-base">
-            FilNurse macht den Weg nach Deutschland einfacher und transparenter.
+            Euer lizenziertes Recruiting-Geschäft, digitalisiert: FilNurse ist das
+            CRM, mit dem ihr eure Kandidaten verwaltet und Klinikpartnerschaften
+            aufbaut — ohne dass FilNurse selbst vermittelt.
           </p>
           <div className="mt-8">
-            <BenefitList items={NURSE_BENEFITS} />
+            <BenefitList items={AGENCY_BENEFITS} />
           </div>
-          <Link to="/register?role=nurse" className="mt-8 inline-block">
-            <Button>Als Pflegekraft bewerben</Button>
-          </Link>
+          <p className="mt-8 text-sm text-muted-foreground">
+            Agentur-Zugänge werden vom FilNurse-Team eingerichtet.{' '}
+            <a href="mailto:kontakt@filnurse.example" className="font-medium text-primary hover:underline">
+              Kontakt aufnehmen
+            </a>
+          </p>
         </div>
       </section>
 
@@ -145,14 +145,29 @@ export function LandingPage() {
             Für Kliniken
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground md:text-base">
-            Strukturierter Zugang zu vorgeprüften, qualifizierten Pflegekräften.
+            Strukturierter Zugang zu lizenzierten Agenturpartnern und ihren
+            geprüften Pflegekräften.
           </p>
           <div className="mt-8">
             <BenefitList items={HOSPITAL_BENEFITS} />
           </div>
-          <Link to="/register?role=hospital" className="mt-8 inline-block">
-            <Button variant="outline">Pflegepersonal finden</Button>
+          <Link to="/register" className="mt-8 inline-block">
+            <Button variant="outline">Für Kliniken registrieren</Button>
           </Link>
+        </div>
+      </section>
+
+      <section className="border-t border-border px-4 py-16">
+        <div className="mx-auto max-w-3xl text-center">
+          <h2 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">
+            RA 8042-konform
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground md:text-base">
+            FilNurse tritt nicht als Arbeitsvermittler auf. Die Plattform ist ein
+            reines SaaS-CRM-Werkzeug für DMW-lizenzierte Agenturen, die nach
+            philippinischem Recht (RA 8042) für die Vermittlung verantwortlich
+            bleiben.
+          </p>
         </div>
       </section>
     </main>

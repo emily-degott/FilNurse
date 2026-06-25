@@ -7,21 +7,21 @@ import {
   Patch,
   Post,
   Put,
-  Query,
   UseGuards,
 } from '@nestjs/common';
 import { HospitalService } from './hospital.service';
 import { UpdateHospitalProfileDto } from './dto/update-hospital-profile.dto';
-import { CandidateFilterDto } from './dto/candidate-filter.dto';
-import { UpdateMatchStatusDto } from './dto/update-match-status.dto';
 import { CreateRequirementDto } from './dto/create-requirement.dto';
 import { UpdateRequirementDto } from './dto/update-requirement.dto';
+import { CreateHospitalInquiryDto } from './dto/create-hospital-inquiry.dto';
 import {
-  CandidateSummary,
+  AgencyDirectoryItem,
+  HospitalMatchResponse,
   HospitalProfileResponse,
+  HospitalRelationResponse,
   HospitalRequirementDetailResponse,
   HospitalRequirementResponse,
-  MatchResponse,
+  SentHospitalInquiryResponse,
 } from './types/hospital.types';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -50,30 +50,9 @@ export class HospitalController {
     return this.hospitalService.updateProfile(user.id, dto);
   }
 
-  @Get('candidates')
-  searchCandidates(
-    @CurrentUser() user: RequestUser,
-    @Query() filter: CandidateFilterDto,
-  ): Promise<CandidateSummary[]> {
-    return this.hospitalService.searchCandidates(user.id, filter);
-  }
-
-  @Post('matches/:caseId/interest')
-  expressInterest(
-    @CurrentUser() user: RequestUser,
-    @Param('caseId') caseId: string,
-  ): Promise<MatchResponse> {
-    return this.hospitalService.expressInterest(user.id, caseId);
-  }
-
-  @Patch('matches/:matchId/status')
-  updateMatchStatus(
-    @CurrentUser() user: RequestUser,
-    @Param('matchId') matchId: string,
-    @Body() dto: UpdateMatchStatusDto,
-  ): Promise<MatchResponse> {
-    return this.hospitalService.updateMatchStatus(user.id, matchId, dto);
-  }
+  // Kein Kandidaten-Such- oder Match-Endpoint im Hospital-Modul (RA-8042-
+  // Pivot): Krankenhäuser sehen niemals NurseProfile-Daten direkt, jeder
+  // Kontakt läuft über die Agentur als CRM-Verwalterin.
 
   @Post('requirements')
   createRequirement(
@@ -116,5 +95,43 @@ export class HospitalController {
     @Param('id') id: string,
   ): Promise<HospitalRequirementResponse> {
     return this.hospitalService.closeRequirement(user.id, id);
+  }
+
+  // Agentur-Verzeichnis (Schritt 2/3) — KEINE Kandidaten-Profilfelder, siehe
+  // HospitalService.listAgencyDirectory.
+  @Get('agencies')
+  listAgencyDirectory(): Promise<AgencyDirectoryItem[]> {
+    return this.hospitalService.listAgencyDirectory();
+  }
+
+  @Post('inquiries')
+  createInquiry(
+    @CurrentUser() user: RequestUser,
+    @Body() dto: CreateHospitalInquiryDto,
+  ): Promise<SentHospitalInquiryResponse> {
+    return this.hospitalService.createInquiry(user.id, dto);
+  }
+
+  @Get('inquiries')
+  listInquiries(
+    @CurrentUser() user: RequestUser,
+  ): Promise<SentHospitalInquiryResponse[]> {
+    return this.hospitalService.listInquiries(user.id);
+  }
+
+  @Get('relations')
+  listRelations(
+    @CurrentUser() user: RequestUser,
+  ): Promise<HospitalRelationResponse[]> {
+    return this.hospitalService.listRelations(user.id);
+  }
+
+  // RA-8042-konform: nur Status/Agentur/aggregierte Kandidatenzahl, siehe
+  // HospitalService.listMatches.
+  @Get('matches')
+  listMatches(
+    @CurrentUser() user: RequestUser,
+  ): Promise<HospitalMatchResponse[]> {
+    return this.hospitalService.listMatches(user.id);
   }
 }
